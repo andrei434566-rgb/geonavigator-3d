@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>GeoNavigator 3D · Оптимизатор траектории</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="model.js" defer></script>
+  <script src="charts.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>GeoNavigator <span>3D</span></div>
+      <span class="edition">Учебный симулятор</span>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="intro">
+      <div>
+        <h1>Оптимизатор траектории бурения</h1>
+        <p>Сравните прямой ствол с автоматической коррекцией в продуктивном пласте.</p>
+      </div>
+      <button class="secondary export" id="export" type="button">Скачать CSV</button>
+    </div>
+
+    <div class="layout">
+      <aside class="panel settings">
+        <form id="settings">
+          <h2>Параметры расчёта</h2>
+          <label for="scenario">Геологический сценарий</label>
+          <select id="scenario" name="scenario" aria-describedby="scenario-description"></select>
+          <p class="hint scenario-description" id="scenario-description"></p>
+
+          <div class="range-field">
+            <div class="field-label"><label for="thickness">Мощность пласта</label><output for="thickness" id="thickness-value"></output></div>
+            <input id="thickness" name="thickness" type="range" min="6" max="20" value="12" step="1">
+          </div>
+          <div class="range-field">
+            <div class="field-label"><label for="dls">Предел искривления</label><output for="dls" id="dls-value"></output></div>
+            <input id="dls" name="dls" type="range" min="0.5" max="5" value="2.5" step="0.1">
+          </div>
+          <div class="range-field">
+            <div class="field-label"><label for="azimuth">Направление вдоль участка</label><output for="azimuth" id="azimuth-value"></output></div>
+            <input id="azimuth" name="azimuth" type="range" min="-12" max="12" value="0" step="1">
+          </div>
+          <div class="separator"></div>
+          <label class="check-row"><input id="measure" name="measure" type="checkbox" checked> Учитывать измерения</label>
+          <div class="range-field" id="noise-field">
+            <div class="field-label"><label for="noise">Шум измерений (σ)</label><output for="noise" id="noise-value"></output></div>
+            <input id="noise" name="noise" type="range" min="0" max="5" value="0.8" step="0.1">
+          </div>
+          <details class="seed">
+            <summary>Воспроизводимость</summary>
+            <label for="seed">Начальное число генератора</label>
+            <input id="seed" name="seed" type="number" value="42" min="0" max="4294967295" step="1" required>
+          </details>
+          <button type="submit" class="primary calculate">Рассчитать траектории</button>
+          <p class="hint calculation-status" id="calculation-status" role="status"></p>
+        </form>
+      </aside>
+
+      <div class="workspace">
+        <section class="panel visualization" aria-labelledby="chart-title">
+          <div class="panel-top">
+            <h2 id="chart-title">Геологическая модель</h2>
+            <div class="switch" role="group" aria-label="Вид модели">
+              <button id="view-section" type="button" aria-pressed="true">Разрез</button>
+              <button id="view-volume" type="button" aria-pressed="false">3D</button>
+            </div>
+          </div>
+          <div class="legend" aria-label="Условные обозначения">
+            <span><i class="swatch bed"></i>Продуктивный пласт</span>
+            <span><i class="swatch adaptive"></i>Оптимизированная</span>
+            <span><i class="swatch baseline"></i>Прямая</span>
+            <label><input type="checkbox" id="show-forecast" checked><i class="swatch forecast"></i>Прогноз центра</label>
+          </div>
+          <div class="plot" id="plot">
+            <canvas id="section" role="img" aria-label="Геологический разрез с продуктивным пластом и двумя траекториями">Геологический разрез. Численные результаты доступны в таблице ниже.</canvas>
+            <canvas id="volume" hidden tabindex="0" aria-label="Трёхмерная модель. Стрелки вращают модель, плюс и минус меняют масштаб.">Трёхмерная модель пласта с двумя траекториями.</canvas>
+            <button class="secondary reset-view" id="reset-view" type="button" hidden>Сбросить вид</button>
+          </div>
+          <div class="player">
+            <div class="play-controls">
+              <button class="secondary play" id="play" type="button" aria-label="Воспроизвести бурение">▶</button>
+              <input type="range" id="station" min="0" max="50" value="50" step="1" aria-label="Положение забоя">
+              <output for="station" id="position"></output>
+            </div>
+            <p class="hint decision" id="decision"></p>
+          </div>
+        </section>
+
+        <section class="panel results" aria-labelledby="results-title">
+          <div class="panel-top"><h2 id="results-title">Сравнение траекторий</h2><span class="hint">Весь горизонтальный участок</span></div>
+          <div class="metrics">
+            <div><span>Прямая в пласте</span><strong id="baseline-pct"></strong></div>
+            <div><span>После оптимизации</span><strong class="accent" id="adaptive-pct"></strong></div>
+            <div><span>Разница, п.п.</span><strong id="gain"></strong></div>
+          </div>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th scope="col">Показатель</th><th scope="col">Прямая</th><th scope="col">Оптимизированная</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Длина ствола, м</th><td id="baseline-length"></td><td id="adaptive-length"></td></tr>
+                <tr><th scope="row">Длина в пласте, м</th><td id="baseline-in-bed"></td><td id="adaptive-in-bed"></td></tr>
+                <tr><th scope="row">Макс. искривление, °/30 м</th><td id="baseline-dls"></td><td id="adaptive-dls"></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <details class="panel method">
+          <summary>Как устроен расчёт</summary>
+          <div>
+            <p>Обе траектории стартуют из одной точки с одинаковым наклоном и проходят 1&nbsp;000 м по горизонтальной проекции. Направление в плане задано углом к оси X. Оптимизатор меняет вертикальный наклон в пределах ±8°, прогнозируя до семи шагов по 20 м вперёд.</p>
+            <p>На каждом шаге доступен прогноз пласта и, при включённом режиме измерений, условная оценка глубины центра пласта у забоя. По разнице между ними алгоритм уточняет прогноз. Из допустимых дуг он выбирает путь ближе к середине пласта, учитывая выход за его границы и величину поворота. Пунктир позади забоя показывает исходный прогноз, впереди — обновлённый.</p>
+            <p>Истинная модель используется симулятором для имитации измерений и оценки результата. Доля в пласте — отношение длины дуг внутри истинных границ к полной длине соответствующей траектории. Для оценки дуги разбиты на интервалы в 1 м по горизонтали.</p>
+          </div>
+        </details>
+      </div>
+    </div>
+  </main>
+</body>
+</html>
